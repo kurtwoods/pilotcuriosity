@@ -1,0 +1,11 @@
+# Your personal settings (home coordinates, tail numbers). Copy config.example.json to make one.
+config.json
+
+# Python
+__pycache__/
+*.pyc
+
+# macOS / editors
+.DS_Store
+.vscode/
+.idea/

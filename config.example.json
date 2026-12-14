@@ -1,0 +1,20 @@
+{
+  "source": "adsblol",
+  "lat": null,
+  "lon": null,
+  "radius_nm": 25,
+  "poll_seconds": 90,
+  "active_start": "07:30",
+  "active_end": "18:00",
+  "timezone": "America/Chicago",
+  "include_ground": false,
+  "port": 8080,
+  "rank_by": "slant",
+  "ground_elevation_ft": 0,
+  "known_tails": [
+    "N172SP"
+  ],
+  "metar_stations": [
+    "KIND"
+  ]
+}

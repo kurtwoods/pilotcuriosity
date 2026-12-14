@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<title>Nearest Aircraft</title>
+<style>
+  /* Plain ES5 / old-WebView-safe CSS and JS: this is meant for an old Kindle Fire (Silk). */
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; cursor: none; }
+  body { color: #00ff00; font-family: "Courier New", Courier, monospace; }
+  .screen { position: absolute; left: 4%; right: 4%; top: 0; bottom: 0; display: none; }
+  .label { font-size: 3vmin; color: #00a000; letter-spacing: 0.2em; }
+  .mid   { font-size: 10vmin; line-height: 1.1; }
+  .unit  { font-size: 0.5em; color: #00a000; margin-left: 0.3em; }
+  .r-left   { position: absolute; top: 4%; left: 0; white-space: nowrap; text-align: left; }
+  .r-right  { position: absolute; top: 4%; right: 0; white-space: nowrap; text-align: right; }
+  .r-center { position: absolute; top: 4%; left: 0; right: 0; white-space: nowrap; text-align: center; }
+  /* the main ident: vertically centred with a table-cell (no flexbox for old WebViews) */
+  .r-main { position: absolute; left: 0; right: 0; top: 24%; height: 32%; display: table; width: 100%; }
+  .r-main-cell { display: table-cell; vertical-align: middle; text-align: center; }
+  .main { font-weight: bold; line-height: 1; white-space: nowrap; }
+  /* other info: equal-width columns, evenly spaced under the ident */
+  .info { position: absolute; left: 0; right: 0; top: 64%; width: 100%; table-layout: fixed; border-collapse: collapse; }
+  .info td { text-align: center; vertical-align: top; white-space: nowrap; padding: 0; }
+  /* METAR extras: airport name under the ident, observation time at the bottom */
+  .sub  { position: absolute; left: 0; right: 0; top: 56.5%; text-align: center; white-space: nowrap; font-size: 3.2vmin; color: #006000; }
+  .foot { position: absolute; left: 0; right: 0; top: 84%; text-align: center; white-space: nowrap; font-size: 3.2vmin; color: #006000; letter-spacing: 0.1em; }
+  /* page dots (which screen you are on; swipe left/right) */
+  #dots { position: absolute; left: 0; right: 0; bottom: 2.5%; text-align: center; font-size: 3.5vmin; color: #006000; letter-spacing: 0.4em; display: none; }
+  #dots .on { color: #00ff00; }
+  #msg { position: absolute; left: 0; right: 0; top: 42%; text-align: center; font-size: 7vmin; display: none; }
+  .dim { color: #006000; }
+  /* known aircraft (tail number in config known_tails): green -> cyan */
+  body.known { color: #00ffff; }
+  body.known .label, body.known .unit { color: #00a0a0; }
+  body.known .dim, body.known #dots { color: #006060; }
+  body.known #dots .on { color: #00ffff; }
+  /* METAR flight category, the standard chart colours: VFR green (default), MVFR blue, IFR red, LIFR magenta */
+  body.mvfr { color: #3399ff; }
+  body.mvfr .label, body.mvfr .unit { color: #1f66b3; }
+  body.mvfr .dim, body.mvfr .sub, body.mvfr .foot, body.mvfr #dots { color: #144a80; }
+  body.mvfr #dots .on { color: #3399ff; }
+  body.ifr { color: #ff3030; }
+  body.ifr .label, body.ifr .unit { color: #b32222; }
+  body.ifr .dim, body.ifr .sub, body.ifr .foot, body.ifr #dots { color: #801818; }
+  body.ifr #dots .on { color: #ff3030; }
+  body.lifr { color: #ff40ff; }
+  body.lifr .label, body.lifr .unit { color: #b32db3; }
+  body.lifr .dim, body.lifr .sub, body.lifr .foot, body.lifr #dots { color: #801f80; }
+  body.lifr #dots .on { color: #ff40ff; }
+</style>
+</head>
+<body>
+<div class="screen" id="screen">
+  <div class="r-left"><div class="label">TYPE</div><div class="mid" id="type">-</div></div>
+  <div class="r-center"><div class="label">HEADING</div><div class="mid" id="hdg">-</div></div>
+  <div class="r-right"><div class="label">DISTANCE</div><div class="mid" id="dist">-</div></div>
+  <div class="r-main"><div class="r-main-cell"><div class="main" id="main">-</div></div></div>
+  <table class="info"><tr>
+    <td id="c-reg"><div class="label">TAIL</div><div class="mid" id="reg">-</div></td>
+    <td><div class="label">ALTITUDE</div><div class="mid" id="alt">-</div></td>
+    <td><div class="label">SPEED</div><div class="mid" id="spd">-</div></td>
+  </tr></table>
+</div>
+<div class="screen" id="metar">
+  <div class="r-left"><div class="label">CATEGORY</div><div class="mid" id="m-cat">-</div></div>
+  <div class="r-center"><div class="label">TEMP/DEW C</div><div class="mid" id="m-temp">-</div></div>
+  <div class="r-right"><div class="label">ALTIMETER</div><div class="mid" id="m-alt">-</div></div>
+  <div class="r-main"><div class="r-main-cell"><div class="main" id="m-main">-</div></div></div>
+  <div class="sub" id="m-name"></div>
+  <table class="info"><tr>
+    <td><div class="label">WIND KT</div><div class="mid" id="m-wind">-</div></td>
+    <td><div class="label">VISIBILITY</div><div class="mid" id="m-vis">-</div></td>
+    <td><div class="label">SKY</div><div class="mid" id="m-sky">-</div></td>
+  </tr></table>
+  <div class="foot" id="m-foot"></div>
+</div>
+<div id="msg"></div>
+<div id="dots"></div>
+
+<script>
+(function () {
+  var screenEl = document.getElementById("screen");
+  var metarEl = document.getElementById("metar");
+  var msgEl = document.getElementById("msg");
+  var dotsEl = document.getElementById("dots");
+  var REFRESH_MS = 10000; // just re-reads the server's cache; the server polls the APIs on its own schedule
+
+  // Fullscreen: browsers only allow it from a user gesture, so try on load (works in
+  // kiosk-style browsers) and otherwise on any tap/click, and again if it gets exited.
+  function goFullscreen() {
+    var el = document.documentElement;
+    var req = el.requestFullscreen || el.webkitRequestFullscreen || el.mozRequestFullScreen || el.msRequestFullscreen;
+    var cur = document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement;
+    if (req && !cur) {
+      try { var p = req.call(el); if (p && p.catch) { p.catch(function () {}); } } catch (e) {}
+    }
+  }
+  document.addEventListener("click", goFullscreen, false);
+  document.addEventListener("touchend", goFullscreen, false);
+  goFullscreen();
+
+  function $(id) { return document.getElementById(id); }
+
+  // Callsigns, descriptions and airport names come from third-party feeds (anyone with an ADS-B
+  // transmitter chooses their own callsign), so escape them before they go into innerHTML.
+  function esc(s) {
+    return ("" + s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+
+  // ---- state: page 0 is the nearest aircraft, pages 1..n are the METAR stations (config metar_stations)
+  var page = 0;
+  var plane = null;      // last /api/nearest response
+  var metar = null;      // last /api/metar response (null if no stations are configured)
+  var homeTimer = null;
+
+  function nStations() { return metar && metar.metars ? metar.metars.length : 0; }
+  function nPages() { return 1 + nStations(); }
+
+  function fmtAlt(a) {
+    if (a === "ground") { return "GROUND"; }
+    if (a === null || a === undefined) { return "---"; }
+    if (a >= 18000) { return "FL" + Math.round(a / 100); }
+    // ADS-B altitude is barometric, i.e. MSL (there is no AGL without terrain data)
+    return Math.round(a) + "<span class='unit'>MSL</span>";
+  }
+
+  var DIRS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+  function compass(deg) { return DIRS[Math.round(deg / 45) % 8]; }
+
+  function setTheme(cls) { document.body.className = cls || ""; }
+
+  function showMsg(text, dim) {
+    setTheme("");
+    screenEl.style.display = "none";
+    metarEl.style.display = "none";
+    msgEl.style.display = text ? "block" : "none";
+    msgEl.className = dim ? "dim" : "";
+    msgEl.innerHTML = text;
+  }
+
+  // Largest monospace size that fits the width (Courier is 0.6em per char) and ~30% of the height.
+  var lastLen = {};
+  function fitMain(scr, el, len) {
+    var k = el.id;
+    lastLen[k] = len || lastLen[k] || 8;
+    var byW = scr.clientWidth / (Math.max(lastLen[k], 1) * 0.6);
+    var byH = scr.clientHeight * 0.3;
+    el.style.fontSize = Math.floor(Math.min(byW, byH)) + "px";
+  }
+  // Shrink a .mid value (default 10vmin) so it fits in maxW pixels.
+  function fitCell(el, maxW) {
+    var def = Math.min(window.innerWidth, window.innerHeight) / 10;
+    var len = (el.textContent || "").length;
+    el.style.fontSize = Math.floor(Math.min(def, maxW / (Math.max(len, 1) * 0.6))) + "px";
+  }
+  window.onresize = function () { draw(); };
+
+  function dots() {
+    var n = nPages(), h = "";
+    if (n < 2 || !(plane && plane.active)) { dotsEl.style.display = "none"; return; }
+    for (var i = 0; i < n; i++) { h += i === page ? "<span class='on'>&#9679;</span>" : "&#9679;"; }
+    dotsEl.innerHTML = h;
+    dotsEl.style.display = "block";
+  }
+
+  // ---- aircraft page
+  function renderPlane(d) {
+    var stale = d.age === null || d.age > d.poll_seconds * 4;
+    if (!d.active) { showMsg("", true); return; }              // off-hours: plain black
+    if (stale) { showMsg("NO DATA", true); return; }
+    var a = d.aircraft;
+    if (!a) { showMsg("NO TRAFFIC", false); return; }
+    msgEl.style.display = "none";
+    metarEl.style.display = "none";
+    setTheme(a.known ? "known" : "");
+    screenEl.style.display = "block";
+    // callsign if there is one, otherwise the tail number
+    var ident = a.callsign || a.reg || "UNKNOWN";
+    $("main").innerHTML = esc(ident);
+    fitMain(screenEl, $("main"), ident.length);
+    $("type").innerHTML = esc(a.type || "---") + (a.desc ? "<div class='dim' style='font-size:0.5em'>" + esc(a.desc) + "</div>" : "");
+    $("dist").innerHTML = a.dist.toFixed(1) + " " + compass(a.bearing);
+    // direction of travel (ground track), zero-padded like a compass heading
+    if (a.track === null || a.track === undefined) { $("hdg").innerHTML = "---"; }
+    else {
+      var h = Math.round(a.track) % 360;
+      $("hdg").innerHTML = ("00" + h).slice(-3);
+    }
+    // tail is the headline when there is no callsign, so don't repeat it below
+    $("c-reg").style.display = a.callsign && a.reg ? "table-cell" : "none";
+    $("reg").innerHTML = esc(a.reg || "---");
+    $("alt").innerHTML = fmtAlt(a.alt);
+    $("spd").innerHTML = (a.speed === null || a.speed === undefined) ? "---" : Math.round(a.speed) + "<span class='unit'>KT</span>";
+  }
+
+  // ---- METAR pages
+  function pad(n, w) { var s = "" + n; while (s.length < w) { s = "0" + s; } return s; }
+  function num(x) { return x === null || x === undefined ? "---" : "" + Math.round(x); }
+
+  function fmtWind(m) {
+    if (m.wspd === null || m.wspd === undefined) { return "---"; }
+    if (m.wspd === 0) { return "CALM"; }
+    var dir = m.wdir === "VRB" || m.wdir === null || m.wdir === undefined ? "VRB" : pad(Math.round(m.wdir) % 360 || 360, 3);
+    return dir + "/" + Math.round(m.wspd) + (m.wgst ? "G" + Math.round(m.wgst) : "");
+  }
+  function fmtAge(sec) {
+    var min = Math.round(sec / 60);
+    if (min < 60) { return min + " MIN AGO"; }
+    var h = Math.floor(min / 60), r = min % 60;
+    return h + "H" + (r ? " " + r + " MIN" : "") + " AGO";
+  }
+
+  function renderMetar(d, m) {
+    var stale = d.age === null || d.age > d.poll_seconds * 4;
+    if (!d.active) { showMsg("", true); return; }
+    if (stale) { showMsg("NO DATA", true); return; }
+    if (m.missing) { showMsg(esc(m.icao) + "<br>NO RECENT METAR", true); return; }
+    msgEl.style.display = "none";
+    screenEl.style.display = "none";
+    var cat = (m.cat || "").toLowerCase();
+    setTheme(cat === "mvfr" || cat === "ifr" || cat === "lifr" ? cat : "");
+    metarEl.style.display = "block";
+    $("m-main").innerHTML = esc(m.icao);
+    fitMain(metarEl, $("m-main"), m.icao.length);
+    $("m-name").innerHTML = esc(m.name);
+    $("m-cat").innerHTML = esc(m.cat || "---");
+    $("m-temp").innerHTML = num(m.temp) + "/" + num(m.dewp);
+    $("m-alt").innerHTML = m.altim === null || m.altim === undefined ? "---" : m.altim.toFixed(2);
+    $("m-wind").innerHTML = fmtWind(m);
+    $("m-vis").innerHTML = m.vis === null || m.vis === undefined ? "---" : esc(m.vis) + "<span class='unit'>SM</span>";
+    $("m-sky").innerHTML = esc(m.sky);
+    $("m-foot").innerHTML = "OBSERVED " + m.obs_z + " &middot; " + fmtAge(m.obs_age);
+    // the bottom row is three equal columns; the top row's three items share the width
+    var colW = metarEl.clientWidth / 3 - 4;
+    fitCell($("m-wind"), colW); fitCell($("m-vis"), colW); fitCell($("m-sky"), colW);
+    fitCell($("m-cat"), colW); fitCell($("m-temp"), colW); fitCell($("m-alt"), colW);
+  }
+
+  function draw() {
+    if (page >= nPages()) { page = 0; }   // stations list shrank (config change)
+    if (!plane) { return; }
+    if (page === 0) { renderPlane(plane); }
+    else { renderMetar(metar, metar.metars[page - 1]); }
+    dots();
+  }
+
+  // ---- swipe left/right (touch, plus mouse-drag and arrow keys for desktop testing)
+  function go(delta) {
+    var n = nPages();
+    if (n < 2) { return; }
+    page = (page + delta + n) % n;
+    draw();
+    armHome();
+  }
+  // a METAR page is a peek: after a while with no swipes, drop back to the aircraft
+  function armHome() {
+    if (homeTimer) { clearTimeout(homeTimer); homeTimer = null; }
+    var s = metar && metar.return_seconds;
+    if (page !== 0 && s > 0) { homeTimer = setTimeout(function () { page = 0; draw(); }, s * 1000); }
+  }
+
+  var sx = null, sy = null, lastTouch = 0;
+  function swipeStart(x, y) { sx = x; sy = y; }
+  function swipeEnd(x, y) {
+    if (sx === null) { return; }
+    var dx = x - sx, dy = y - sy;
+    sx = null;
+    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) { go(dx < 0 ? 1 : -1); }  // swipe left = next page
+  }
+  document.addEventListener("touchstart", function (e) {
+    lastTouch = new Date().getTime();
+    var t = e.touches[0]; swipeStart(t.clientX, t.clientY);
+  }, false);
+  document.addEventListener("touchend", function (e) {
+    lastTouch = new Date().getTime();
+    var t = e.changedTouches[0]; swipeEnd(t.clientX, t.clientY);
+  }, false);
+  // browsers fire emulated mouse events after a touch; ignore those so one swipe is one page
+  document.addEventListener("mousedown", function (e) {
+    if (new Date().getTime() - lastTouch > 800) { swipeStart(e.clientX, e.clientY); }
+  }, false);
+  document.addEventListener("mouseup", function (e) {
+    if (new Date().getTime() - lastTouch > 800) { swipeEnd(e.clientX, e.clientY); }
+  }, false);
+  document.addEventListener("keydown", function (e) {
+    if (e.keyCode === 37) { go(-1); } else if (e.keyCode === 39) { go(1); }
+  }, false);
+
+  // ---- polling
+  function getJSON(url, ok, fail) {
+    var xhr = new XMLHttpRequest();
+    xhr.open("GET", url + "?t=" + new Date().getTime(), true);
+    xhr.timeout = 8000;
+    xhr.onload = function () { try { ok(JSON.parse(xhr.responseText)); } catch (e) { fail("BAD DATA"); } };
+    xhr.onerror = xhr.ontimeout = function () { fail("SERVER OFFLINE"); };
+    xhr.send();
+  }
+
+  function poll() {
+    getJSON("/api/nearest", function (d) {
+      plane = d;
+      // fetch METARs in the same cycle so the page count and ages stay current
+      getJSON("/api/metar", function (m) { metar = m.metars && m.metars.length ? m : null; draw(); },
+              function () { draw(); });
+      setTimeout(poll, REFRESH_MS);
+    }, function (msg) {
+      plane = null;
+      showMsg(msg, true);
+      setTimeout(poll, REFRESH_MS);
+    });
+  }
+
+  poll();
+})();
+</script>
+</body>
+</html>
