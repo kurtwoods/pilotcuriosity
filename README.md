@@ -25,6 +25,25 @@ python3 server.py
 
 Then open `http://<host>:8080/` on the display (`http://localhost:8080/` on the same machine). Tap the page once to go fullscreen.
 
+## Run as a service (Linux)
+
+To start Pilot Curiosity at boot and restart it if it crashes, install it as a systemd service. Put the project where it will live permanently, create your `config.json`, then:
+
+```sh
+sudo ./install-service.sh
+```
+
+It runs as the user who called `sudo` (override with `--user NAME`) from the project's directory. After editing `config.json`, apply changes with `sudo systemctl restart pilotcuriosity`.
+
+```sh
+systemctl status pilotcuriosity     # is it running?
+journalctl -u pilotcuriosity -f     # live logs
+sudo ./install-service.sh --uninstall
+./install-service.sh --dry-run      # print the unit file without installing anything
+```
+
+If you set `port` below 1024, add `AmbientCapabilities=CAP_NET_BIND_SERVICE` to the unit file (or just keep the default 8080).
+
 ## Configuration
 
 Settings live in `config.json` (ignored by git, since it holds your location). Any key you leave out falls back to the default below. Set `NEAREST_CONFIG=/path/to/file.json` to use a different file.
@@ -80,3 +99,4 @@ The server has **no authentication** and listens on all network interfaces (`0.0
 | `server.py` | Poller and HTTP server |
 | `index.html` | The display page |
 | `config.example.json` | Template for your `config.json` |
+| `install-service.sh` | Installs/removes the systemd service (Linux) |
