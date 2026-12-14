@@ -1,6 +1,6 @@
-# Nearest Plane
+# Pilot Curiosity
 
-A tiny always-on display that shows the aircraft currently closest to you: callsign, tail number, type, altitude, speed, heading, and distance/direction. Swipe left to see the latest METAR for nearby airports.
+A dashboard that shows the nearest airplane to you, plus the weather at airports you choose. It's a tiny always-on display that shows the aircraft currently closest to you: callsign, tail number, type, altitude, speed, heading, and distance/direction. Swipe left to see the latest METAR for nearby airports.
 
 It's a single Python script (standard library only) plus one HTML page, designed to run on something like a Raspberry Pi and show on any old tablet or spare screen. The page uses plain ES5 and old-WebView-safe CSS, so it works on very old browsers (it was built for a Kindle Fire).
 

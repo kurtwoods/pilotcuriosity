@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Nearest-aircraft display server.
+"""Pilot Curiosity: nearest-aircraft display server.
 
 Polls an ADS-B source (adsb.lol now, a Stratux later) every `poll_seconds`
 during the active window, keeps the nearest aircraft in memory, and serves it
@@ -31,7 +31,7 @@ except ImportError:  # Python < 3.9: falls back to the host's local time
     ZoneInfo = None
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-UA = "nearest-plane-display/1.0"
+UA = "pilotcuriosity/1.0"
 
 DEFAULTS = {
     "source": "adsblol",            # "adsblol", "airplaneslive", "adsbfi", "stratux", or "mock" (offline demo data)
